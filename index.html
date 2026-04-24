@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8" />
+ <title>BFHL UI</title>
+
+ <style>
+ body {
+ font-family: Arial;
+ margin: 20px;
+ background: #f4f6f8;
+ }
+
+ textarea {
+ width: 100%;
+ padding: 10px;
+ font-size: 14px;
+ border-radius: 6px;
+ border: 1px solid #ccc;
+ }
+
+ button {
+ margin-top: 10px;
+ padding: 8px 16px;
+ background: #2f80ed;
+ color: white;
+ border: none;
+ cursor: pointer;
+ }
+
+ .card {
+ background: white;
+ padding: 15px;
+ margin-top: 20px;
+ border-radius: 8px;
+ box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+ }
+
+ table {
+ width: 100%;
+ border-collapse: collapse;
+ }
+
+ th, td {
+ border: 1px solid #ddd;
+ padding: 8px;
+ }
+
+ th {
+ background: #2f80ed;
+ color: white;
+ }
+
+ .invalid {
+ color: red;
+ font-weight: bold;
+ }
+
+ .msg {
+ margin-top: 20px;
+ color: #555;
+ }
+ </style>
+</head>
+
+<body>
+
+<h2>BFHL Tree Builder</h2>
+
+<textarea id="input" rows="5"
+placeholder="Enter edges like: A->B, A->C, B->D"></textarea>
+
+<br>
+<button onclick="processInput()">Submit</button>
+
+<div id="preview" class="card"></div>
+
+<div id="result" class="msg">
+ Enter input and click Submit...
+</div>
+
+<script>
+
+function processInput() {
+ const raw = document.getElementById("input").value;
+
+ const data = raw
+ .split(",")
+ .map(x => x.trim())
+ .filter(x => x.length > 0);
+
+ const resultDiv = document.getElementById("result");
+ const preview = document.getElementById("preview");
+
+ if (data.length === 0) {
+ preview.innerHTML = "";
+ resultDiv.innerHTML = "Please enter some input...";
+ return;
+ }
+
+ renderPreview(data);
+ callAPI(data);
+}
+
+function renderPreview(data) {
+ const preview = document.getElementById("preview");
+
+ const formatted = data.map(item => {
+ if (!/^[A-Z]->[A-Z]$/.test(item)) {
+ return `<span class="invalid">${item}</span>`;
+ }
+ return item;
+ });
+
+ preview.innerHTML = "<b>Preview:</b><br>" + formatted.join(", ");
+}
+
+async function callAPI(data) {
+ const resultDiv = document.getElementById("result");
+
+ resultDiv.innerHTML = "Loading...";
+
+ try {
+ const res = await fetch("/bfhl", {
+ method: "POST",
+ headers: {
+ "Content-Type": "application/json"
+ },
+ body: JSON.stringify({ data })
+ });
+
+ const json = await res.json();
+ renderUI(json);
+
+ } catch (err) {
+ resultDiv.innerHTML = "<span class='invalid'>API call failed</span>";
+ }
+}
+
+function renderUI(data) {
+ const resultDiv = document.getElementById("result");
+
+ resultDiv.innerHTML = `
+ <div class="card">
+ <h3>Summary</h3>
+ <table>
+ <tr>
+ <th>Total Trees</th>
+ <th>Total Cycles</th>
+ <th>Largest Root</th>
+ </tr>
+ <tr>
+ <td>${data.summary.total_trees}</td>
+ <td>${data.summary.total_cycles}</td>
+ <td>${data.summary.largest_tree_root}</td>
+ </tr>
+ </table>
+ </div>
+
+ <div class="card">
+ <h3>Hierarchies</h3>
+ <table>
+ <tr>
+ <th>Root</th>
+ <th>Type</th>
+ <th>Depth</th>
+ <th>Structure</th>
+ </tr>
+ ${data.hierarchies.map(h => `
+ <tr>
+ <td>${h.root}</td>
+ <td>${h.has_cycle ? "Cycle" : "Tree"}</td>
+ <td>${h.has_cycle ? "-" : h.depth}</td>
+ <td>
+ ${
+ h.has_cycle
+ ? "<span class='invalid'>Cycle detected</span>"
+ : formatTree(h.tree)
+ }
+ </td>
+ </tr>
+ `).join("")}
+ </table>
+ </div>
+
+ <div class="card">
+ <h3>Invalid Entries</h3>
+ ${data.invalid_entries.length ? data.invalid_entries.join(", ") : "None"}
+ </div>
+
+ <div class="card">
+ <h3>Duplicate Edges</h3>
+ ${data.duplicate_edges.length ? data.duplicate_edges.join(", ") : "None"}
+ </div>
+ `;
+}
+
+function formatTree(obj) {
+ let result = "";
+
+ function dfs(node, children, prefix = "") {
+ result += prefix + node + "<br>";
+
+ for (let child in children) {
+ dfs(child, children[child], prefix + "-- ");
+ }
+ }
+
+ for (let root in obj) {
+ dfs(root, obj[root]);
+ }
+
+ return result;
+}
+
+</script>
+
+</body>
+</html>
